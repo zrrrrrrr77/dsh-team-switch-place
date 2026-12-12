@@ -1,15 +1,24 @@
 /**
  * Team switch on top.
  *
- * The composer model menu renders two rows itself 鈥?Model and Reasoning 鈥?and
- * appends `conversation.input.model.options` below them. The Agent Teams switch
- * arrives through that slot, so it always lands third. This bundle lifts that
- * row above the two built-in rows, in the browser only: no host tools, no
- * prompt text, no session state, and no model request.
+ * The composer model menu renders two rows itself - Model and Reasoning - and
+ * appends `conversation.input.model.options` below them, so the Agent Teams row
+ * always lands third: right where the pointer enters the menu, one stray click
+ * away from turning the team on. This bundle lifts that row above the two
+ * built-in rows, in the browser only: no host tools, no prompt text, no session
+ * state, and no model request.
  *
- * The row is found structurally (the switch inside an open role="menu" surface)
- * rather than by localized copy, so it works in every language, and it is
- * re-applied whenever the portaled menu is mounted again.
+ * The row is found structurally rather than by localized copy, so it works in
+ * every language and never touches the /model dialog or another plugin's menu:
+ *
+ * - Up to DSH 0.2.x the row was a switch of its own (`role="switch"`).
+ * - From DSH 0.3.x it is an `agent-team` entry (`data-model-menu-pane`) that
+ *   opens its settings pane; the row itself is unchanged, only what clicking it
+ *   does.
+ *
+ * Both are moved as they are, inside the parent React rendered them into, so
+ * every fiber keeps a valid parent and React's own removeChild still resolves.
+ * The menu re-applies the order whenever the portaled menu is mounted again.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-team-switch-place',
@@ -17,6 +26,8 @@ window.__ModuleLoader__.load({
     const MENU = '[role="menu"]'
     const ROW = 'button[role="menuitem"]'
     const SWITCH = 'button[role="switch"]'
+    // The 0.3.x entry: a menuitem that opens the Agent Teams pane.
+    const TEAM_PANE = '[data-model-menu-pane="agent-team"]'
     const MARK = 'data-team-switch-place'
 
     return {
@@ -27,31 +38,37 @@ window.__ModuleLoader__.load({
         let frame = null
         let observer = null
 
-        /** The row that carries the switch, resolved against one container. */
-        const rowIn = (container) => {
+        /** The row that carries the switch or the Teams entry, under `container`. */
+        const teamRowIn = (container) => {
           const toggle = container.querySelector(SWITCH)
-          if (toggle === null) return null
-          let row = toggle
+          if (toggle !== null) {
+            let row = toggle
+            while (row !== null && row.parentElement !== container) row = row.parentElement
+            if (row !== null) return row
+          }
+          const entry = container.querySelector(TEAM_PANE)
+          if (entry === null) return null
+          let row = entry
           while (row !== null && row.parentElement !== container) row = row.parentElement
           return row
         }
 
         const lift = (surface) => {
-          // Only the composer model menu pairs a menuitem row with a switch;
+          // Only the composer model menu pairs a menuitem row with a Team row;
           // other menus (commands, provider lists) are left untouched.
           const firstRow = surface.querySelector(ROW)
           if (firstRow === null) return
           // Rows may be direct children of the surface or live in a content
-          // wrapper; the model row and the switch normally share one parent.
+          // wrapper; the model row and the Teams row share one parent.
           const container = firstRow.parentElement
           if (container === null) return
           let host = container
-          let row = rowIn(host)
+          let row = teamRowIn(host)
           if (row === null && host !== surface) {
             // Mixed layout: the built-in rows sit in a wrapper while the slot
             // contribution is a direct child of the surface.
             host = surface
-            row = rowIn(host)
+            row = teamRowIn(host)
           }
           if (row === null) return
           // The move stays inside `host`, so React keeps the real DOM parent on
@@ -83,8 +100,9 @@ window.__ModuleLoader__.load({
         }
 
         const relevant = (node) => node.nodeType === 1 && (
-          node.matches(MENU) || node.matches(SWITCH)
+          node.matches(MENU) || node.matches(SWITCH) || node.matches(TEAM_PANE)
           || node.querySelector(MENU) !== null || node.querySelector(SWITCH) !== null
+          || node.querySelector(TEAM_PANE) !== null
         )
 
         const restore = () => {
@@ -100,11 +118,12 @@ window.__ModuleLoader__.load({
         }
 
         /**
-         * The official card hands Tab from the trigger to its first row, which is
-         * now the switch. Land on the reasoning row instead 鈥?the last one, where
-         * effort lives 鈥?so Tab from the trigger keeps meaning "change how hard
-         * the model thinks". Shift+Tab still closes, and once focus is inside the
-         * menu every key stays the official one.
+         * Both menu generations enter on Tab at their first row - which is the
+         * Teams row once this bundle lifted it, and the Model row in 0.3.x when
+         * nothing is lifted. Land on the reasoning row instead: the last one,
+         * where effort lives, so Tab from the trigger keeps meaning "change how
+         * hard the model thinks". Shift+Tab still closes, and once focus is
+         * inside the menu every key stays the official one.
          */
         const onDocumentKeyDown = (event) => {
           if (event.key !== 'Tab' || event.shiftKey || event.defaultPrevented) return
@@ -154,4 +173,3 @@ window.__ModuleLoader__.load({
     }
   },
 })
-
